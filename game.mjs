@@ -1,8 +1,14 @@
 import { actions, messages, missions } from "./text.mjs";
-import { Sound } from "./sound.mjs";
+import { Sound } from "./sound.mjs?v=landscape1";
 
 const $ = id => document.getElementById(id);
 const canvas = $("game");
+const stage = $("stage");
+const portrait = matchMedia("(orientation: portrait)");
+const handheld = matchMedia("(pointer: coarse)");
+const requestFull = stage.requestFullscreen ?? stage.webkitRequestFullscreen;
+const fullscreenElement = () => document.fullscreenElement ?? document.webkitFullscreenElement;
+const needsLandscape = () => handheld.matches && portrait.matches;
 const sound = new Sound();
 const keys = new Set();
 const look = [0, 0];
@@ -11,6 +17,7 @@ let mover = null, viewer = null, shield = null, saved = load("vale-save", 0);
 let objectiveAction = 0, flasks = 0, shownMessage = 0, gameState = 0;
 let touchSize = load("vale-control-size", 100);
 let availableWidth = 0, availableHeight = 0;
+let fullscreenUnavailable = !requestFull;
 
 function load(key, fallback) {
   try { return Number(localStorage.getItem(key) ?? fallback) || fallback; }
@@ -22,13 +29,18 @@ function save(key, value) {
 function settings() {
   sound.music = $("music").checked;
   sound.effects = $("sfx").checked;
+
   touchSize = Math.max(85, Math.min(130, Number($("size").value) || 100));
   $("stage").style.setProperty("--scale", touchSize / 100);
   save("vale-control-size", touchSize);
   native?._vale_settings($("resolution").selectedIndex, +$("snap").checked, +$("dither").checked);
 }
 $("size").value = touchSize;
-$("settings").addEventListener("change", settings);
+$("settings").addEventListener("change", event => {
+  if (event.target.id === "music" || event.target.id === "sfx") sound.unlock();
+  settings();
+  syncView();
+});
 $("size").addEventListener("input", settings);
 settings();
 
@@ -81,7 +93,8 @@ async function bootstrap() {
 function resize() {
   const w = Math.max(1, canvas.clientWidth);
   const h = Math.max(1, canvas.clientHeight);
-  const ratio = Math.min(devicePixelRatio || 1, 1.5);
+  const scaleForBudget = Math.sqrt((2560 * 1440) / (w * h));
+  const ratio = Math.min(devicePixelRatio || 1, scaleForBudget);
   const width = Math.round(w * ratio);
   const height = Math.round(h * ratio);
   if (availableWidth === width && availableHeight === height) return;
@@ -89,9 +102,10 @@ function resize() {
   availableHeight = height;
   canvas.width = width;
   canvas.height = height;
-  const stage = $("stage");
-  stage.style.setProperty("--side", Math.max(0, (w - h * 16 / 9) / 2) + "px");
-  stage.style.setProperty("--top", Math.max(0, (h - w * 9 / 16) / 2) + "px");
+  const aspect = 16 / 9;
+  const fit = Math.abs(w / h - aspect) >= .03;
+  stage.style.setProperty("--side", (fit ? Math.max(0, (w - h * aspect) / 2) : 0) + "px");
+  stage.style.setProperty("--top", (fit ? Math.max(0, (h - w / aspect) / 2) : 0) + "px");
   native?._vale_resize(width, height);
 }
 new ResizeObserver(resize).observe(canvas);
@@ -107,6 +121,7 @@ function clearControls() {
 function showPanel(status, button, allowSettings) {
   clearControls();
   paused = true;
+  if (prior) sound.ambience(prior, false);
   $("controls").hidden = true;
   $("panel").hidden = false;
   $("status").textContent = status;
@@ -118,16 +133,48 @@ function pause() {
   showPanel("Paused", "Resume", true);
   if (document.pointerLockElement) document.exitPointerLock();
 }
+function syncView() {
+  $("rotate-hint").hidden = !needsLandscape();
+  $("fullscreen").hidden = !requestFull || Boolean(fullscreenElement());
+  $("view-status").hidden = !fullscreenUnavailable || !handheld.matches || Boolean(fullscreenElement());
+  $("view-status").textContent = "Fullscreen depends on your browser. Turn your phone sideways to use the full game view.";
+  $("enable-audio").hidden = !sound.needsGesture();
+  resize();
+  if (needsLandscape() && running && !paused) pause();
+}
+async function enterFullscreen() {
+  if (requestFull && !fullscreenElement()) {
+    try {
+      await requestFull.call(stage);
+      fullscreenUnavailable = false;
+    } catch {
+      fullscreenUnavailable = true;
+    }
+  }
+  if (handheld.matches && fullscreenElement() && screen.orientation?.lock) {
+    try { await screen.orientation.lock("landscape"); } catch {}
+  }
+  syncView();
+}
 function resume() {
+  if (needsLandscape()) {
+    showPanel("Landscape mode", "Resume", true);
+    syncView();
+    return;
+  }
   paused = false;
   $("panel").hidden = true;
   $("controls").hidden = false;
   $("hud").hidden = false;
   frameTime = undefined;
+  syncView();
 }
 $("play").addEventListener("click", async () => {
   sound.unlock();
+  const view = enterFullscreen();
   if (running) {
+    await view;
+    if (needsLandscape()) { syncView(); return; }
     if (gameState !== 0) native._vale_reset();
     resume();
     return;
@@ -136,6 +183,7 @@ $("play").addEventListener("click", async () => {
   $("status").textContent = "Loading the Vale…";
   try {
     await bootstrap();
+    await view;
     running = true;
     resume();
     requestAnimationFrame(tick);
@@ -147,7 +195,15 @@ $("play").addEventListener("click", async () => {
 });
 $("pause").addEventListener("click", pause);
 $("restart").addEventListener("click", () => { native._vale_reset(); resume(); });
+$("fullscreen").addEventListener("click", () => { sound.unlock(); void enterFullscreen(); });
+$("enable-audio").addEventListener("click", () => { sound.unlock(); syncView(); });
+sound.onStateChange = syncView;
+portrait.addEventListener("change", syncView);
+handheld.addEventListener("change", syncView);
+for (const name of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(name, syncView);
+window.addEventListener("resize", syncView);
 window.addEventListener("blur", pause);
+syncView();
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
 canvas.addEventListener("webglcontextlost", event => {
   event.preventDefault();
