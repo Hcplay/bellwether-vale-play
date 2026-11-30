@@ -1,0 +1,61 @@
+BELLWETHER VALE ADDITIONAL ASSETS
+
+Graveyard Kit 5.0 by Kenney. CC0 1.0 Universal.
+https://kenney.nl/assets/graveyard-kit
+https://opengameart.org/content/graveyard-kit
+Source archive: https://opengameart.org/sites/default/files/kenney_graveyard-kit_5.0.zip
+Selected OBJ meshes and their color palette were converted to the game's PMSH and TGA formats.
+See kenney_graveyard_license.txt for the included source license notice.
+
+Bell dings/chimes by PWL. Released to the public domain under CC0 1.0 Universal.
+https://opengameart.org/content/bell-dingschimes
+Source files: bell_ding1.wav, bell_ding2.wav, bell_ding3.wav.
+Converted to 22.05 kHz mono signed 16-bit PCM for the game's audio mixer.
+
+Bellwether Vale 1.1 soundscape additions (CC0 1.0 Universal)
+- wind whoosh loop by SketchMan3, adapted from JaggedStone — https://opengameart.org/content/wind-whoosh-loop
+- Fire Crackling by AntumDeluge — https://opengameart.org/content/fire-crackling
+- Dripping water loop by Independent.nu, submitted by qubodup — https://opengameart.org/content/dripping-water-loop
+- Stone Door by bonebrah — https://opengameart.org/content/stone-door
+- Clank 1 by Brian MacIntosh (BMacZero) — https://opengameart.org/content/mechanical-sounds
+Prepared as 22.05 kHz mono PCM for positional mixing. The fire and water loops use a short crossfade at the seam.
+
+Original 1.2 score
+- Bellwether Vale and The Last Citadel were composed and synthesized from original note sequences.
+- The render source is tools/compose_bellwether_score.py. The two default loops contain no external samples.
+
+Version 1.3 river and recorded footsteps
+- Boat-row-small and its palette from Kenney Pirate Kit 2.1, CC0. https://opengameart.org/content/pirate-kit
+- Earth and stone footsteps by Fantozzi, CC0. https://opengameart.org/content/fantozzis-footsteps-grasssand-stone
+- Timber footsteps from Different Steps by TinyWorlds, CC0. https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud
+- Water takes by Peludo, CC0. https://opengameart.org/content/water-splash-and-sand-footsteps
+  https://peludo.itch.io/
+- The recordings were trimmed, filtered and level-matched for this release.
+	
+
+	Graveyard Kit (5.0)
+
+	Created/distributed by Kenney (www.kenney.nl)
+	Creation date: 17-10-2025 11:00
+	
+			------------------------------
+
+	License: (Creative Commons Zero, CC0)
+	http://creativecommons.org/publicdomain/zero/1.0/
+
+	You can use this content for personal, educational, and commercial purposes.
+
+	Support by crediting 'Kenney' or 'www.kenney.nl' (this is not a requirement)
+
+			------------------------------
+
+	• Website : www.kenney.nl
+	• Donate  : www.kenney.nl/donate
+
+	• Patreon : patreon.com/kenney
+	
+	Follow on social media for updates:
+
+	• Twitter:	 twitter.com/KenneyNL
+	• BlueSky:	 kenney.bsky.social
+	• Instagram: instagram.com/kenney_nl
