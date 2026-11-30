@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Iron Bastion · Bellwether Vale</title>
+  <meta name="description" content="Play Bellwether Vale, an offline-first dark fantasy adventure.">
+  <link rel="license" href="./LICENSE">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./game.mjs"></script>
+</head>
+<body>
+  <main id="stage">
+    <canvas id="game" aria-label="Bellwether Vale game"></canvas>
+    <div id="hud" hidden>
+      <div id="objective"></div>
+      <progress id="health" max="100" value="100" aria-label="Health"></progress>
+      <div id="boss" hidden><span id="boss-name"></span><progress id="boss-health" max="1" value="1" aria-label="Boss health"></progress><small>Hold guard to reflect spells</small></div>
+      <div id="message" hidden><strong id="message-title"></strong><span id="message-detail"></span></div>
+    </div>
+    <div id="controls" hidden>
+      <div id="stick" hidden><i></i></div>
+      <button id="pause" aria-label="Pause">Ⅱ</button>
+      <div id="combat">
+        <button id="action" hidden></button>
+        <button id="guard" aria-label="Guard">♜</button>
+        <button id="attack" aria-label="Attack">⚔</button>
+      </div>
+    </div>
+    <section id="panel" aria-labelledby="title">
+      <div class="box">
+        <p class="series">Iron Bastion</p>
+        <h1 id="title">Bellwether Vale</h1>
+        <p id="status" role="status">The last bell rang at dawn.</p>
+        <button id="play">Play</button>
+        <div id="settings" hidden>
+          <label>Music <input type="checkbox" id="music" checked></label>
+          <label>Sound effects <input type="checkbox" id="sfx" checked></label>
+          <label>Control size <input id="size" type="range" min="85" max="130" step="5" value="100"></label>
+          <label>Resolution <select id="resolution"><option>320 × 180</option><option>426 × 240</option><option>480 × 270</option><option>640 × 360</option></select></label>
+          <label>Subtle vertex snap <input type="checkbox" id="snap"></label>
+          <label>Color dithering <input type="checkbox" id="dither" checked></label>
+          <button id="restart">Return to refuge</button>
+        </div>
+        <p id="help">On touchscreens, drag left to move and right to look. Hold the shield to guard. Flick it sideways to dodge or up to jump.</p>
+        <p id="desktop-help">On a keyboard, use WASD, the mouse, E to interact, H to heal, Space to jump, Q to dodge, and Esc to pause.</p>
+        <footer class="rights">
+          <span>© 2026 Saad X Antigravity AI. All rights reserved.</span>
+          <a href="./LICENSE" target="_blank" rel="noopener">Game license</a>
+          <a href="./CREDITS.txt" target="_blank" rel="noopener">Asset credits</a>
+        </footer>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

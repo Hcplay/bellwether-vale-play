@@ -1,0 +1,8 @@
+# AI training and text and data mining rights are reserved. See /LICENSE.
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: Google-Extended
+User-agent: CCBot
+User-agent: Applebot-Extended
+User-agent: Meta-ExternalAgent
+Disallow: /
