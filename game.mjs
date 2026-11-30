@@ -1,12 +1,14 @@
 import { actions, messages, missions } from "./text.mjs";
-import { Sound } from "./sound.mjs?v=landscape1";
+import { Sound } from "./sound.mjs?v=vale2";
 
 const $ = id => document.getElementById(id);
 const canvas = $("game");
 const stage = $("stage");
 const portrait = matchMedia("(orientation: portrait)");
 const handheld = matchMedia("(pointer: coarse)");
-const requestFull = stage.requestFullscreen ?? stage.webkitRequestFullscreen;
+const fullTarget = [stage, document.documentElement].find(element =>
+  element?.requestFullscreen || element?.webkitRequestFullscreen);
+const requestFull = fullTarget?.requestFullscreen ?? fullTarget?.webkitRequestFullscreen;
 const fullscreenElement = () => document.fullscreenElement ?? document.webkitFullscreenElement;
 const needsLandscape = () => handheld.matches && portrait.matches;
 const sound = new Sound();
@@ -18,6 +20,8 @@ let objectiveAction = 0, flasks = 0, shownMessage = 0, gameState = 0;
 let touchSize = load("vale-control-size", 100);
 let availableWidth = 0, availableHeight = 0;
 let fullscreenUnavailable = !requestFull;
+let startWhenLandscape = false;
+let orientationLockRequested = false;
 
 function load(key, fallback) {
   try { return Number(localStorage.getItem(key) ?? fallback) || fallback; }
@@ -44,26 +48,78 @@ $("settings").addEventListener("change", event => {
 $("size").addEventListener("input", settings);
 settings();
 
-async function get(url, type) {
-  const response = await fetch(new URL(url, import.meta.url));
-  if (!response.ok) throw Error(`Couldn't load ${url} (${response.status})`);
-  return response[type]();
+async function get(url, type, startup) {
+  for (let attempt = 0; ; attempt++) {
+    const request = new AbortController();
+    const abort = () => request.abort();
+    startup.addEventListener("abort", abort, { once:true });
+    const timeout = setTimeout(abort, 20000);
+    try {
+      if (startup.aborted) throw Error("Loading stopped");
+      const response = await fetch(new URL(url, import.meta.url), {
+        signal: request.signal,
+        cache: attempt ? "reload" : "default"
+      });
+      if (!response.ok) throw Error(`HTTP ${response.status}`);
+      return await response[type]();
+    } catch (error) {
+      if (startup.aborted) throw error;
+      if (attempt) throw Error(`Couldn't download ${url}. Check your connection and try again.`, { cause:error });
+    } finally {
+      clearTimeout(timeout);
+      startup.removeEventListener("abort", abort);
+    }
+  }
 }
-async function packed(name) {
-  const names = await get(name + ".json", "json");
+async function packed(names, signal, onPart) {
   const parts = await Promise.all(names.map(async part => {
-    const ascii = atob(await get(part, "text"));
-    return Uint8Array.from(ascii, c => c.charCodeAt(0));
+    const ascii = atob(await get(part, "text", signal));
+    const bytes = new Uint8Array(ascii.length);
+    for (let i = 0; i < ascii.length; i++) bytes[i] = ascii.charCodeAt(i);
+    onPart();
+    return bytes;
   }));
-  return new Uint8Array(await new Blob(parts).arrayBuffer());
+  return new Blob(parts);
+}
+async function downloadGame(signal) {
+  const [engine, wasmParts, assetParts] = await Promise.all([
+    import("./engine.mjs"), get("engine.wasm.json", "json", signal), get("assets.gz.json", "json", signal)
+  ]);
+  let ready = 0;
+  const total = wasmParts.length + assetParts.length;
+  const onPart = () => {
+    if (!signal.aborted) {
+      $("status").textContent = `Downloading the Vale… ${Math.round(++ready / total * 100)}%`;
+    }
+  };
+  const [wasm, archive] = await Promise.all([
+    packed(wasmParts, signal, onPart), packed(assetParts, signal, onPart)
+  ]);
+  $("status").textContent = "Opening the Vale…";
+  const [wasmBinary, raw] = await Promise.all([
+    wasm.arrayBuffer(),
+    new Response(archive.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()
+  ]);
+  return [engine.default, wasmBinary, raw];
 }
 async function bootstrap() {
-  const [factory, wasmBinary, archive] = await Promise.all([
-    import("./engine.mjs"), packed("engine.wasm"), packed("assets.gz")
-  ]);
-  const raw = await new Response(new Blob([archive]).stream().pipeThrough(
-    new DecompressionStream("gzip"))).arrayBuffer();
-  native = await factory.default({ canvas, wasmBinary });
+  const startup = new AbortController();
+  const signal = startup.signal;
+  let timeout;
+  const deadline = new Promise((_, reject) => {
+    timeout = setTimeout(() => reject(Error(
+      "The download took too long. Check your connection and try again."
+    )), 60000);
+  });
+  let factory, wasmBinary, raw;
+  try {
+    [factory, wasmBinary, raw] = await Promise.race([downloadGame(startup.signal), deadline]);
+  } finally {
+    clearTimeout(timeout);
+    startup.abort();
+  }
+
+  native = await factory({ canvas, wasmBinary });
   native.FS.mkdirTree("/game");
   const view = new DataView(raw);
   const decoder = new TextDecoder();
@@ -76,18 +132,23 @@ async function bootstrap() {
     cursor += nameSize;
     const content = new Uint8Array(raw, cursor, size);
     cursor += size;
-    if (name.startsWith("audio/")) clips.push(sound.decode(name.slice(6, -4), content));
+    if (name.startsWith("audio/")) clips.push([name.slice(6, -4), content]);
     else {
       const path = "/game/" + name;
       native.FS.mkdirTree(path.slice(0, path.lastIndexOf("/")));
       native.FS.writeFile(path, content);
     }
   }
-  await Promise.allSettled(clips);
   if (!native._vale_start(saved >>> 0)) throw Error("WebGL 2 could not start on this device.");
   availableWidth = availableHeight = 0;
   resize();
   settings();
+  // Audio decoding can be slow on phones. The first frame can draw while it runs.
+  setTimeout(() => {
+    for (const [name, data] of clips) {
+      sound.decode(name, data).catch(error => console.warn(`Couldn't load audio ${name}`, error));
+    }
+  }, 0);
 }
 
 function resize() {
@@ -141,27 +202,33 @@ function syncView() {
   $("enable-audio").hidden = !sound.needsGesture();
   resize();
   if (needsLandscape() && running && !paused) pause();
+  if (!needsLandscape() && startWhenLandscape) resume();
+}
+function lockLandscape() {
+  if (!fullscreenElement()) orientationLockRequested = false;
+  if (!handheld.matches || !fullscreenElement() || orientationLockRequested || !screen.orientation?.lock) return;
+  orientationLockRequested = true;
+  screen.orientation.lock("landscape").catch(() => {});
 }
 async function enterFullscreen() {
   if (requestFull && !fullscreenElement()) {
     try {
-      await requestFull.call(stage);
+      await requestFull.call(fullTarget);
       fullscreenUnavailable = false;
     } catch {
       fullscreenUnavailable = true;
     }
   }
-  if (handheld.matches && fullscreenElement() && screen.orientation?.lock) {
-    try { await screen.orientation.lock("landscape"); } catch {}
-  }
+  lockLandscape();
   syncView();
 }
 function resume() {
   if (needsLandscape()) {
-    showPanel("Landscape mode", "Resume", true);
+    showPanel("Landscape mode", "Resume", !startWhenLandscape);
     syncView();
     return;
   }
+  startWhenLandscape = false;
   paused = false;
   $("panel").hidden = true;
   $("controls").hidden = false;
@@ -171,9 +238,8 @@ function resume() {
 }
 $("play").addEventListener("click", async () => {
   sound.unlock();
-  const view = enterFullscreen();
+  void enterFullscreen();
   if (running) {
-    await view;
     if (needsLandscape()) { syncView(); return; }
     if (gameState !== 0) native._vale_reset();
     resume();
@@ -183,13 +249,14 @@ $("play").addEventListener("click", async () => {
   $("status").textContent = "Loading the Vale…";
   try {
     await bootstrap();
-    await view;
     running = true;
+    startWhenLandscape = true;
     resume();
     requestAnimationFrame(tick);
   } catch (error) {
     console.error(error);
-    $("status").textContent = error.message;
+    native = undefined;
+    $("status").textContent = error instanceof Error ? error.message : "Couldn't open the Vale. Try again.";
     $("play").textContent = "Try again";
   } finally { $("play").disabled = false; }
 });
@@ -200,7 +267,9 @@ $("enable-audio").addEventListener("click", () => { sound.unlock(); syncView(); 
 sound.onStateChange = syncView;
 portrait.addEventListener("change", syncView);
 handheld.addEventListener("change", syncView);
-for (const name of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(name, syncView);
+for (const name of ["fullscreenchange", "webkitfullscreenchange"]) {
+  document.addEventListener(name, () => { lockLandscape(); syncView(); });
+}
 window.addEventListener("resize", syncView);
 window.addEventListener("blur", pause);
 syncView();
